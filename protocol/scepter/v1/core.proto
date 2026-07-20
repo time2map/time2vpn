@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package scepter.v1;
+
+option go_package = "github.com/scepter-app/scepter/protocol/scepter/v1;scepterv1";
+
+// Core control API (inspired by Throne libcore.proto, cleaned + versioned).
+// VPN start/stop on macOS remains NetworkExtension's job; this service
+// configures and observes the embedded sing-box instance.
+
+service CoreService {
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+
+  rpc Start(StartRequest) returns (ErrorResponse);
+  rpc Stop(StopRequest) returns (ErrorResponse);
+  rpc CheckConfig(CheckConfigRequest) returns (ErrorResponse);
+
+  rpc QueryStats(QueryStatsRequest) returns (QueryStatsResponse);
+  rpc QueryConnections(QueryConnectionsRequest) returns (QueryConnectionsResponse);
+
+  rpc TestURL(TestURLRequest) returns (TestURLResponse);
+}
+
+message GetVersionRequest {}
+
+message GetVersionResponse {
+  string core_version = 1;
+  string sing_box_version = 2;
+  string api_version = 3; // "scepter.v1"
+}
+
+message ErrorResponse {
+  string error = 1; // empty = ok
+}
+
+message StartRequest {
+  // Full sing-box JSON document.
+  string core_config_json = 1;
+  bool disable_stats = 2;
+}
+
+message StopRequest {}
+
+message CheckConfigRequest {
+  string core_config_json = 1;
+}
+
+message QueryStatsRequest {}
+
+message QueryStatsResponse {
+  map<string, int64> ups = 1;
+  map<string, int64> downs = 2;
+}
+
+message QueryConnectionsRequest {}
+
+message QueryConnectionsResponse {
+  repeated ConnectionMetadata active = 1;
+  repeated ConnectionMetadata closed = 2;
+}
+
+message ConnectionMetadata {
+  string id = 1;
+  int64 created_at_unix_ms = 2;
+  int64 closed_at_unix_ms = 3; // 0 if live
+  int64 upload = 4;
+  int64 download = 5;
+  string outbound = 6;
+  string network = 7;
+  string dest = 8;
+  string protocol = 9;
+  string domain = 10;
+  string process = 11;
+  string process_path = 12;
+  repeated string chain = 13;
+}
+
+message TestURLRequest {
+  string config_json = 1;
+  repeated string outbound_tags = 2;
+  bool use_default_outbound = 3;
+  string url = 4;
+  int32 max_concurrency = 5;
+  int32 timeout_ms = 6;
+}
+
+message TestURLResponse {
+  repeated URLTestResult results = 1;
+}
+
+message URLTestResult {
+  string outbound_tag = 1;
+  int32 latency_ms = 2;
+  string error = 3;
+}

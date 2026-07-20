@@ -1,0 +1,116 @@
+# XcodeGen spec — generate with: xcodegen generate
+# From this directory: apps/macos-tunnel/
+#
+# Before first build:
+#   1. cd ../../daemon/core && ./scripts/build_carchive.sh
+#   2. Open Scepter.xcodeproj, set Signing Team (paid Apple Developer Program team)
+#   3. On developer.apple.com create/enable (ASC app record alone is NOT enough):
+#        App ID  com.time2map.vpn         — Network Extension (Packet Tunnel) + App Groups
+#        App ID  com.time2map.vpn.tunnel  — Packet Tunnel + App Groups
+#        App Group group.com.time2map.vpn — assigned to BOTH App IDs
+#   4. Optionally set DEVELOPMENT_TEAM below to the 10-char Team ID, then: xcodegen generate
+#
+# Network Extension cannot use a free Personal Team. If only Personal Team appears in
+# Signing & Capabilities, see README.md → "Only Personal Team visible".
+#
+# App Store Connect (reference): display "VPN with TUN" / time2vpn,
+#   Bundle ID com.time2map.vpn, SKU vpnwithtun, Apple ID 6792749221.
+# Tunnel appex ID is conventional (not auto-created by ASC) — owner must register it.
+
+name: Scepter
+options:
+  bundleIdPrefix: com.time2map
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    # 10-char Team ID from developer.apple.com → Membership details (NOT the phone-like
+    # fragment in Accounts UI names). From local Mac Team Provisioning Profiles.
+    DEVELOPMENT_TEAM: "6U423BBFNH"
+    CODE_SIGN_STYLE: Automatic
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    SWIFT_VERSION: "5.0"
+    CLANG_ENABLE_MODULES: YES
+
+targets:
+  Scepter:
+    type: application
+    platform: macOS
+    sources:
+      - path: ScepterTunnel
+        excludes:
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.time2map.vpn
+        PRODUCT_NAME: Time2VPN
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: Time2VPN
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: "GPL-3.0"
+        # Regular Dock app; principal class required for AppKit without a Main nib.
+        # Do not set LSUIElement / LSBackgroundOnly.
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: ScepterTunnel/ScepterTunnel.entitlements
+        # Qt integration: later embed Qt frameworks here or launch Qt from this shell.
+        # See apps/desktop/src/macos/ for the ObjC++ NETunnelProviderManager bridge.
+    dependencies:
+      - target: PacketTunnel
+        embed: true
+    scheme:
+      testTargets: []
+
+  PacketTunnel:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: PacketTunnel
+        excludes:
+          - "*.entitlements"
+          - "*-Bridging-Header.h"
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.time2map.vpn.tunnel
+        PRODUCT_NAME: PacketTunnel
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: PacketTunnel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: PacketTunnel/PacketTunnel.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: PacketTunnel/PacketTunnel-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/../../daemon/core/build"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/../../daemon/core/build"
+        OTHER_LDFLAGS:
+          - "-lscepter_core"
+          - "-lresolv"
+          # Link system NE only — never list NetworkExtension.framework as an sdk
+          # dependency: Xcode 16+/26 Swift Build copies the SDK's codeless (.tbd)
+          # NetworkExtension.framework into Contents/Frameworks and injects a stub
+          # binary, which then fails CodeSign ("bundle format unrecognized").
+          - "-framework"
+          - "NetworkExtension"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          # Host app Frameworks only — do not use @executable_path/../Frameworks
+          # (that path is for embedded 3rd-party frameworks inside the appex).
+          - "@executable_path/../../../../Frameworks"
+    dependencies:
+      # System frameworks: link via OTHER_LDFLAGS / Swift autolink, do NOT add
+      # NetworkExtension.framework here (triggers Embed/Copy of the codeless SDK stub).
+      - sdk: libresolv.tbd
+
+schemes:
+  Scepter:
+    build:
+      targets:
+        Scepter: all
+        PacketTunnel: all
+    run:
+      config: Debug

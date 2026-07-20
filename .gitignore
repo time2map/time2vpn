@@ -1,0 +1,23 @@
+# Scepter
+.DS_Store
+build/
+cmake-build-*/
+*.user
+*.xcuserdata
+DerivedData/
+apps/macos-tunnel/.build/
+apps/macos-tunnel/Scepter.xcodeproj/
+daemon/core/build/
+daemon/core/libscepter_core.a
+daemon/core/libscepter_core.h
+*.o
+*.a
+.idea/
+.vscode/
+*.log
+.env
+*.p12
+*.mobileprovision
+*.provisionprofile
+Secrets.xcconfig
+protocol/gen/
