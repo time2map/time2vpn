@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Scaffold helper — real signing needs DEVELOPER_ID + notarytool profiles.
+# Deprecated stub — use the real packaging script.
 set -euo pipefail
-echo "TODO: codesign app + PacketTunnel.appex with NE entitlements"
-echo "TODO: xcrun notarytool submit … && stapler staple"
-echo "See ARCHITECTURE.md — do not resurrect Throne setuid/osascript deploy."
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+echo "Use: $ROOT/scripts/make_dmg.sh"
+echo "  (builds Release app, Developer ID codesign, DMG, optional notarytool)"
+echo "See header comments in make_dmg.sh for Developer ID + notarization prerequisites."
+exit 1

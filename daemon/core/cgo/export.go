@@ -1,6 +1,6 @@
 // Package main builds libscepter_core.a via:
 //
-//	go build -buildmode=c-archive -o build/libscepter_core.a ./cgo
+//	go build -buildmode=c-archive -tags with_quic,with_gvisor,with_utls -o build/libscepter_core.a ./cgo
 //
 // Swift PacketTunnelProvider links the archive and calls the exported ABI.
 package main
@@ -119,6 +119,40 @@ func scepter_core_version() *C.char {
 func scepter_core_is_running() C.int {
 	if coreruntime.Default.Running() {
 		return 1
+	}
+	return 0
+}
+
+//export scepter_core_stats
+func scepter_core_stats(packetsIn, packetsOut *C.uint64_t) {
+	in, out := coreruntime.Default.Stats()
+	if packetsIn != nil {
+		*packetsIn = C.uint64_t(in)
+	}
+	if packetsOut != nil {
+		*packetsOut = C.uint64_t(out)
+	}
+}
+
+//export scepter_core_dns_stats
+func scepter_core_dns_stats(dnsIn, dnsOut *C.uint64_t) {
+	in, out := coreruntime.Default.DNSStats()
+	if dnsIn != nil {
+		*dnsIn = C.uint64_t(in)
+	}
+	if dnsOut != nil {
+		*dnsOut = C.uint64_t(out)
+	}
+}
+
+//export scepter_core_set_log_path
+func scepter_core_set_log_path(path *C.char) C.int {
+	if path == nil {
+		_ = coreruntime.SetLogPath("")
+		return 0
+	}
+	if err := coreruntime.SetLogPath(C.GoString(path)); err != nil {
+		return -1
 	}
 	return 0
 }

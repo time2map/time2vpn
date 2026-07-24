@@ -60,9 +60,12 @@ targets:
         CODE_SIGN_ENTITLEMENTS: ScepterTunnel/ScepterTunnel.entitlements
         # Qt integration: later embed Qt frameworks here or launch Qt from this shell.
         # See apps/desktop/src/macos/ for the ObjC++ NETunnelProviderManager bridge.
+        OTHER_LDFLAGS:
+          - "-lsqlite3"
     dependencies:
       - target: PacketTunnel
         embed: true
+      - sdk: libsqlite3.tbd
     scheme:
       testTargets: []
 
@@ -75,6 +78,8 @@ targets:
           - "*.entitlements"
           - "*-Bridging-Header.h"
           - "Info.plist"
+      - path: ScepterTunnel/Shared
+        name: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.time2map.vpn.tunnel

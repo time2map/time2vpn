@@ -14,6 +14,21 @@ GPL-3.0 open-source fork / analog of [Throne](https://github.com/throneproj/Thro
 - Prefer **upstream sing-box**; document temporary Throne forks only if needed for feature parity
 - Windows / Linux later
 
+## Product intent (for Apple / reviewers)
+
+**Time2VPN** (repo name: Scepter) is a **macOS VPN client**. It configures and runs a user-consented VPN tunnel via Apple’s standard **Network Extension** APIs — specifically a **Packet Tunnel Provider** (`NETunnelProviderManager` / `NEPacketTunnelProvider` / `NEPacketTunnelFlow`). It is not adware, and it is not designed to conceal malicious behavior.
+
+| Topic | Fact |
+|---|---|
+| **What it is** | Desktop VPN / proxy client (profiles, routing, start/stop tunnel). Display name **Time2VPN**; bundle id `com.time2map.vpn`. |
+| **Open source** | Licensed under **[GNU GPL v3](LICENSE)**. Source is intended for a **public** repository. Reviewers and users can inspect the full client, tunnel host, and core — there is no closed “malware payload” beside the published code. |
+| **Why it exists** | Built originally as **internal company VPN tooling** for employees/colleagues — legitimate remote-access / traffic-routing software, not mass shady distribution of unsigned “suspicious” apps. |
+| **Apple APIs** | Uses documented Network Extension Packet Tunnel entitlements and the system VPN UX (user grants VPN permission in System Settings). |
+| **Distribution** | Outside the Mac App Store: **Developer ID** signing + **notarization** (see DMG packaging below), so colleagues can run a Gatekeeper-clean build without each needing their own Apple Team. An App Store Connect record may exist for identifiers; this README does **not** claim a Mac App Store listing. |
+| **Not malware** | No intent to act as malware, adware, ransomware, or a covert persistence/exfiltration tool. Tunnel traffic follows user-selected profiles and routes; privilege model avoids setuid-in-`.app` and Terminal/`osascript` escalation. |
+
+Technical process boundaries: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## macOS TUN / Network Extension (hard requirements)
 
 Working tunnel on modern macOS requires:
@@ -38,6 +53,7 @@ Compilable skeleton with real Xcode targets + Go `c-archive` stub ABI. VPN will 
 | Go `libscepter_core.a` (stub engine) | Builds (`./daemon/core/scripts/build_carchive.sh`) |
 | Xcode app + Packet Tunnel appex | Builds unsigned (`xcodegen` + `xcodebuild`) |
 | Swift packet pump ↔ Go ABI | Wired (stub echoes packets) |
+| **Profiles / routes SQLite + share-link import (Swift)** | Working in `apps/macos-tunnel` — see `docs/SCHEMA.md` |
 | Qt6 desktop shell + NE bridge | Builds (`cmake` + Ninja); Start/Stop wired to `ScepterNEBridge` |
 | sing-box embed | TODO — ABI shaped for clean plug-in |
 
@@ -138,6 +154,17 @@ cmake --build build/desktop
 ./scripts/generate_proto.sh
 ```
 
+### Package macOS DMG (Time2VPN)
+
+```bash
+./scripts/make_dmg.sh
+# → dist/Time2VPN-<version>-macos.dmg
+```
+
+Builds Go c-archive → `xcodegen` → Release `Time2VPN.app` → Developer ID codesign (if available) → `hdiutil` DMG → optional notarization (`NOTARY_PROFILE` or ASC API key env vars).
+
+**Distribution honesty:** without **Developer ID Application** + **notarization**, the DMG is convenient but colleagues will often hit Gatekeeper / Network Extension blocks. With Developer ID + `notarytool` + staple, colleagues usually do **not** need their own Apple Team. Details: [apps/macos-tunnel/README.md](apps/macos-tunnel/README.md) → **Package DMG**, and comments in `scripts/make_dmg.sh`.
+
 Details: [apps/desktop/README.md](apps/desktop/README.md).
 
 Unsigned compile check (no Team yet):
@@ -156,7 +183,7 @@ apps/desktop/          Qt6 Time2VPN shell + macOS ObjC++ NE bridge (ScepterNEBri
 apps/macos-tunnel/     XcodeGen project: Scepter.app + PacketTunnel.appex (NE host — keep)
 daemon/core/           Go module, cgo ABI, c-archive build
 protocol/scepter/v1/   scepter.v1 protobuf
-docs/                  porting / sing-box fork notes
+docs/                  porting / sing-box fork notes / SCHEMA.md
 ```
 
 ### Architecture: Swift NE vs Qt UI
@@ -164,11 +191,38 @@ docs/                  porting / sing-box fork notes
 | Layer | Role |
 |---|---|
 | **Qt (`apps/desktop`)** | Cross-platform UI (profiles, Start/Stop). Portable to Windows/Linux later. |
-| **Swift NE host (`apps/macos-tunnel`)** | Required on macOS: installs/starts Packet Tunnel via `NETunnelProviderManager`. |
+| **Swift NE host (`apps/macos-tunnel`)** | Required on macOS: installs/starts Packet Tunnel via `NETunnelProviderManager`. **Profiles/routes SQLite + config generation live here first.** |
 | **Packet Tunnel `.appex`** | Owns TUN / `NEPacketTunnelFlow` + Go `c-archive` (sing-box). |
 | **Windows/Linux (later)** | Different privileged helpers — not Network Extension; same Qt UI + protobuf control API. |
 
-Qt Start/Stop buttons call `apps/desktop/src/macos/ScepterNEBridge.h` (`scepter_ne_start` / `stop` / `write_active_config`). Runtime VPN still needs a signed Team ID + App Group. Full Throne-like profile UI is the next port step (`docs/PORT_FROM_THRONE.md`).
+Qt Start/Stop buttons call `apps/desktop/src/macos/ScepterNEBridge.h` (`scepter_ne_start` / `stop` / `write_active_config`). Runtime VPN still needs a signed Team ID + App Group.
+
+### Profiles / routing (Swift host — current)
+
+The AppKit shell (`apps/macos-tunnel`) now has working Throne-like profile management:
+
+- SQLite store (groups, profiles, route profiles/rules, **remote rule-sets**, settings) — schema in [`docs/SCHEMA.md`](docs/SCHEMA.md)
+- Add / Edit / Delete profiles; import `ss://` `vmess://` `vless://` `trojan://` `hy2://` `socks://` share links
+- Routing window: route profiles + domain/IP/process/`rule_set` rules; **remote `.srs` catalog** (enable / download / add URL)
+- On Start: selected profile + route + enabled rule-sets → sing-box JSON → App Group `active-config.json` + tunnel start options
+
+#### Default remote rule-set URLs (Throne / MetaCubeX)
+
+Seeded disabled until you enable + **Download** in Routing. Canonical sources match Throne’s `srslist.h` ([routeprofiles `rule-set`](https://github.com/throneproj/routeprofiles/tree/rule-set)) plus extras from the [routeprofiles release](https://github.com/throneproj/routeprofiles/releases/tag/release) (Antizapret / Re-filter) and AdBlock. Downloads use the Cloudflare jsDelivr mirror (`testingcf.jsdelivr.net`), same as Throne’s default.
+
+Curated catalog (~69 presets): CN/GFW, Iran/Russia regional lists, private/ads, popular services (google, telegram, netflix, youtube, openai, …), plus `antizapret` / `refilter-*`. Full Throne list is ~2174 tags — use **Add URL…** for the rest. Manage Routes has a tag/URL filter.
+
+| Category | Example tags |
+|---|---|
+| CN / GFW | `geoip-cn`, `geosite-cn`, `geosite-gfw`, `geosite-greatfire`, `geosite-category-anticensorship` |
+| Iran / Russia | `geoip-ir`, `geosite-ir`, `geoip-ru`, `geosite-ru-blocked`, … |
+| Ads / private | `geosite-category-ads-all`, `geoip-private`, `scepter-adblocksingbox` |
+| Services | `geosite-google`, `geosite-telegram`, `geosite-netflix`, `geosite-openai`, … |
+| Release extras | `antizapret`, `refilter-domains`, `refilter-ip` |
+
+Cached files: App Group `rule-sets/<tag>.srs`. Generated config prefers `type: local` when the file exists; otherwise Throne-style `type: remote`.
+
+Qt profile CRUD is still a later port; core remains a stub until sing-box is embedded.
 
 ## Relation to Throne
 
@@ -196,6 +250,21 @@ GPL-3.0 форк / аналог [Throne](https://github.com/throneproj/Throne): 
 - Без setuid внутри `.app` и без эскалации через Terminal / `osascript`
 - Qt6 — UI; Go — прокси-логика
 - По возможности **upstream sing-box**; форки Throne — только если нужны для паритета фич
+
+## Назначение продукта (для Apple / ревьюеров)
+
+**Time2VPN** (репозиторий: Scepter) — **VPN-клиент для macOS**. Туннель поднимается через стандартные API Apple **Network Extension** — **Packet Tunnel Provider** (`NETunnelProviderManager` / `NEPacketTunnelProvider` / `NEPacketTunnelFlow`). Это не adware и не средство сокрытия вредоносного поведения.
+
+| Тема | Факт |
+|---|---|
+| **Что это** | Десктопный VPN / proxy-клиент (профили, маршруты, Start/Stop). Display name **Time2VPN**; bundle id `com.time2map.vpn`. |
+| **Open source** | Лицензия **[GNU GPL v3](LICENSE)**. Исходники рассчитаны на **публичный** репозиторий: клиент, NE-host и ядро можно проверить целиком — отдельного закрытого «malware payload» нет. |
+| **Зачем** | Изначально — **внутренняя корпоративная VPN-утилита** для сотрудников/коллег: легитимный remote access / маршрутизация трафика, а не массовая раздача сомнительного неподписанного ПО. |
+| **API Apple** | Документированные entitlements Packet Tunnel и системный VPN UX (пользователь один раз разрешает VPN в Системных настройках). |
+| **Дистрибуция** | Вне Mac App Store: подпись **Developer ID** + **нотаризация** (см. сборку DMG ниже), чтобы коллеги получали сборку, совместимую с Gatekeeper, без собственной Apple Team. Запись в App Store Connect может существовать для идентификаторов; этот README **не** утверждает публикацию в Mac App Store. |
+| **Не malware** | Нет намерения быть malware, adware, ransomware или скрытым средством persistence/эксфильтрации. Трафик идёт по выбранным пользователем профилям и маршрутам; без setuid внутри `.app` и без эскалации через Terminal/`osascript`. |
+
+Границы процессов: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Статус Phase 1
 
@@ -227,6 +296,15 @@ cmake --build build/desktop
 ./build/desktop/scepter_desktop
 ```
 
+### DMG для macOS (Time2VPN)
+
+```bash
+./scripts/make_dmg.sh
+# → dist/Time2VPN-<версия>-macos.dmg
+```
+
+**Честно:** если на машине сборки **нет** сертификата Developer ID Application и нотаризации — DMG удобно отдать, но у коллег Gatekeeper / Network Extension часто не дадут поднять VPN. Это **не** «заработает у всех». С Developer ID + `notarytool` + staple коллегам обычно **не** нужна своя Apple Team. Подробности: [apps/macos-tunnel/README.md](apps/macos-tunnel/README.md) и комментарии в `scripts/make_dmg.sh`.
+
 Подробнее: [apps/desktop/README.md](apps/desktop/README.md).
 
 ### Архитектура: Swift NE vs Qt UI
@@ -234,9 +312,24 @@ cmake --build build/desktop
 | Слой | Роль |
 |---|---|
 | **Qt (`apps/desktop`)** | Кроссплатформенный UI; позже Windows/Linux |
-| **Swift NE host** | Обязателен на macOS для Packet Tunnel |
+| **Swift NE host** | Обязателен на macOS для Packet Tunnel; **сейчас здесь** SQLite-профили/маршруты и генерация sing-box JSON |
 | **`.appex` + Go** | TUN и sing-box in-process |
 | **Windows/Linux** | Другие helpers; тот же Qt + protobuf |
+
+В AppKit-оболочке (`apps/macos-tunnel`) уже есть Add/Edit/Delete профилей, импорт share-link, редактор маршрутов, **удалённые rule-set (.srs)**, и запись `active-config.json` при Start. Схема: [`docs/SCHEMA.md`](docs/SCHEMA.md). Ядро по-прежнему stub до embed sing-box; Qt CRUD — позже.
+
+#### Дефолтные URL rule-set (как у Throne / MetaCubeX)
+
+Кураторский каталог (~69 пресетов): CN/GFW, Iran/Russia, ads/private, популярные сервисы, плюс `antizapret` / `refilter-*` из [routeprofiles release](https://github.com/throneproj/routeprofiles/releases/tag/release). Полный список Throne (~2174) — через **Add URL…**. Зеркало скачивания — Cloudflare jsDelivr (`testingcf.jsdelivr.net`).
+
+| Категория | Примеры |
+|---|---|
+| CN / GFW | `geoip-cn`, `geosite-gfw`, `geosite-category-anticensorship`, … |
+| Iran / Russia | `geoip-ir`, `geosite-ru-blocked`, … |
+| Ads / private | `geosite-category-ads-all`, `scepter-adblocksingbox` |
+| Сервисы | `geosite-google`, `geosite-telegram`, `geosite-netflix`, … |
+
+Каталог: [throneproj/routeprofiles](https://github.com/throneproj/routeprofiles) (`srslist.h` + [release](https://github.com/throneproj/routeprofiles/releases/tag/release)).
 
 ### Идентификаторы (как в App Store Connect)
 

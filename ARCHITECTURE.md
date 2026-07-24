@@ -122,8 +122,9 @@ Do not overload `LoadConfig` with Xray/extra-process bags the way Throne’s pro
 ## Data
 
 - SQLite in App Group (or GUI-only DB with exported “active config” snapshot into the group before start).
-- Tables (initial sketch): `profiles`, `groups`, `route_profiles`, `settings`, `subscriptions`.
+- Tables: see [`docs/SCHEMA.md`](docs/SCHEMA.md) (`profiles`, `groups`, `route_profiles`, `route_rules`, `settings`).
 - Config pushed to the core as **sing-box JSON** (generated), not as a live ORM view.
+- **Swift host** (`apps/macos-tunnel`) owns CRUD + generation today; Qt will reuse the same schema later.
 
 ---
 

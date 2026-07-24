@@ -2,8 +2,7 @@ import AppKit
 import Foundation
 import NetworkExtension
 
-/// Time2VPN host — Throne/NekoBox-style shell over NETunnelProviderManager.
-/// Qt host (apps/desktop) is the longer-term UI; this AppKit shell ships now because Qt6 is not on this machine.
+/// Time2VPN host — Happ-inspired Home/Profiles/More shell over NETunnelProviderManager.
 /// Entry point is `main.swift` (not `@main`) so the delegate is retained and installed.
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var mainWC: MainWindowController?
@@ -116,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc private func menuPreferences() {
-    mainWC?.appendLog("Preferences — placeholder.")
+    mainWC?.openPreferencesFromAppMenu()
     showMainWindow()
   }
 

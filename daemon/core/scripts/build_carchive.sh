@@ -18,13 +18,26 @@ export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 export CGO_CFLAGS="${CGO_CFLAGS:--mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}}"
 export CGO_LDFLAGS="${CGO_LDFLAGS:--mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}}"
 
+# Build tags for sing-box features embedded in the Packet Tunnel c-archive.
+# with_quic  — Hysteria2 / QUIC outbounds
+# with_gvisor — userspace TCP/UDP stack (required for NEPacketTun; system stack
+#               cannot complete TCP without a real kernel utun FD)
+# with_utls  — uTLS (required for VLESS Reality / TLS fingerprint outbounds)
+GO_BUILD_TAGS="${GO_BUILD_TAGS:-with_quic,with_gvisor,with_utls}"
+
 build_one() {
   local goarch="$1"
   local suffix="$2"
   echo "==> building libscepter_core${suffix}.a (darwin/${goarch})"
   (
     cd "$ROOT"
+    local tags_arg=()
+    if [[ -n "${GO_BUILD_TAGS}" ]]; then
+      tags_arg=(-tags "${GO_BUILD_TAGS}")
+    fi
+
     GOOS=darwin GOARCH="$goarch" go build -buildmode=c-archive \
+      "${tags_arg[@]}" \
       -o "${OUT_DIR}/libscepter_core${suffix}.a" ./cgo
   )
 }

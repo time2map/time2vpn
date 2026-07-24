@@ -46,21 +46,39 @@ public final class TunnelHost: NSObject {
     }
   }
 
-  @objc public static func startVPN(completion: @escaping (Error?) -> Void) {
+  /// Start VPN. When `configJSON` is provided it is written to the App Group and
+  /// also passed via start options for the appex to prefer.
+  @objc public static func startVPN(configJSON: String?, completion: @escaping (Error?) -> Void) {
+    if let configJSON, !configJSON.isEmpty {
+      do {
+        try SingBoxConfigBuilder.writeActiveConfig(configJSON)
+      } catch {
+        completion(error)
+        return
+      }
+    }
     loadOrCreateManager { manager, error in
       guard let manager else {
         completion(error)
         return
       }
       do {
-        // Pass optional start options (e.g. ConfigJSON) later from Qt.
-        try manager.connection.startVPNTunnel()
-        log.info("startVPNTunnel requested")
+        var options: [String: NSObject]?
+        if let configJSON, !configJSON.isEmpty {
+          options = ["ConfigJSON": configJSON as NSString]
+        }
+        try manager.connection.startVPNTunnel(options: options)
+        log.info("startVPNTunnel requested (config_bytes=\(configJSON?.utf8.count ?? 0, privacy: .public))")
         completion(nil)
       } catch {
         completion(error)
       }
     }
+  }
+
+  /// Convenience for call sites that already wrote `active-config.json`.
+  @objc public static func startVPN(completion: @escaping (Error?) -> Void) {
+    startVPN(configJSON: nil, completion: completion)
   }
 
   @objc public static func stopVPN(completion: @escaping (Error?) -> Void) {

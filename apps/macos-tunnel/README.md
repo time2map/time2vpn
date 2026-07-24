@@ -2,6 +2,79 @@
 
 Xcode project (generated): containing app **Time2VPN** (target/module still `Scepter`) + Packet Tunnel appex **PacketTunnel**.
 
+## Profiles & routing
+
+Throne-like CRUD is implemented in the AppKit host (not stub lists):
+
+| Action | Where |
+|---|---|
+| Add / Edit / Delete profile | Toolbar **Profile** or right-click table |
+| Import share link / clipboard | **Profile → Import…** (`ss://` `vmess://` `vless://` `trojan://` `hy2://` `socks://`) |
+| Groups | Tabs + **Profile → Add/Rename Group** |
+| Routes | Toolbar **Routing → Manage Routes…** |
+| Remote rule-sets (`.srs`) | Toolbar **Routing** checkbox menu (curated) or Manage Routes table |
+| Per-profile route | Profile editor → **Routing** (Default \| specific route profile) |
+| Multi-outbound | Manage Routes → **Final** / rule **Outbound** = Direct / Block / Proxy (primary) **or any saved profile** |
+| Per-app rules | Manage Routes → **Per-App…** (or Edit Rule → Process / Browse .app) |
+| Default route | **Settings → Preferences…** (fallback when profile Routing = Default) |
+| DB / config | App Group `scepter.sqlite` + `active-config.json` + `rule-sets/*.srs` — see [`docs/SCHEMA.md`](../../docs/SCHEMA.md) |
+
+On **Start**, the active proxy profile’s **bound route** (or the app default if unbound) plus rule-sets **referenced by that route’s rules** are compiled into sing-box JSON and passed to the Packet Tunnel. Referenced secondary profiles become extra outbounds (`proxy-<id>`); the Connect profile stays tag `proxy`.
+
+### Multi-outbound (split by destination)
+
+Example: RU hosts → VPN profile A (static IP), everything else → profile B:
+
+1. Save both proxy profiles.
+2. Open **Routing → Manage Routes…** — it opens on the route bound to the selected proxy profile (or app Default if unbound). Confirm the banner **Editing route: …**.
+3. Set **Final** to profile B (or keep **Proxy (primary)** if B is the one you Connect with).
+4. Add a rule (or enable `geosite-ru` / `geoip-ru` and edit the `[auto]` outbound) pointing **Outbound** at profile A.
+5. **Save**, then **Stop → Start**.
+
+Simple Connect with one profile still works: Final = Proxy (primary), no extra profile outbounds.
+
+### Per-app routing (Darwin process metadata)
+
+**Per-App…** stores `[app] …` rules; the config builder emits `process_path_regex` over the `.app` bundle so Chromium **Helper** processes match (exact main-binary `process_path` alone does not). Safari also matches `com.apple.WebKit.Networking` (shared WebKit XPC — other Apple apps using it may follow the same rule).
+
+Process ownership uses sing-box’s Darwin PCB (`net.inet.*.pcblist_n`) via `NEPlatformInterface.FindConnectionOwner`, with a TCP **local-port fallback** when the gvisor 5-tuple’s remote side does not match the kernel PCB. `MyInterfaceAddress` includes the TUN IPs (`10.255.0.1/30`) so tunnel-sourced flows are considered local for search.
+
+**Limitation:** if the appex sandbox cannot read `pcblist_n` or map PID→path, rules fall through to geosite/geoip/`final` — sniffing alone never provides a process name. Reconnect after changing rules.
+
+### VLESS REALITY
+
+Share links with `security=reality` need `pbk` / `sid` / `fp` (and usually `flow=xtls-rprx-vision`). Older imports that only stored TLS+SNI produce `unknown version: 72` (ASCII `H` from an HTTP fallback) — **re-import the link** after updating the app. Hijacked DNS no longer depends on DoH-via-proxy.
+
+### Rule-sets vs route rules (important)
+
+Enabling a rule-set only downloads/includes it under `route.rule_set`. Traffic matching requires a `route.rules` entry that references the tag (e.g. `"rule_set": ["geosite-ru"], "outbound": "direct"`).
+
+**Throne-like behavior in Time2VPN:** enabling a curated set from the Routing checkbox menu (or Manage Routes) auto-wires a managed `[auto] …` rule on the **route being targeted** — for the toolbar menu that is the route bound to the **currently selected proxy profile** (or the app Default if unbound). Enable/Disable in Manage Routes always wires the **route currently being edited** in that window. Other route profiles are unchanged — bind them per proxy profile so e.g. “Full Proxy” stays free of RU→direct.
+
+| Enabled tags | Auto rule outbound |
+|---|---|
+| `geoip-ru`, `geosite-ru`, `geosite-category-ru`, … | **direct** (Bypass RU) |
+| `geoip-ru-blocked`, `geosite-ru-blocked`, `antizapret`, … | **proxy** |
+| `geoip-cn`, `geosite-cn`, … | **direct** (Bypass CN) |
+| `geosite-category-anticensorship` | **proxy** (before CN direct) |
+| ads / `scepter-adblocksingbox` | **block** |
+
+Private LAN → direct is always injected by the config builder. `final` comes from the route profile (Default = **proxy**).
+
+Custom URLs are not auto-wired — add a rule in Manage Routes → Rule-set field. Changes while the VPN is connected need **Stop → Start** (the app prompts).
+
+### Default rule-set URLs
+
+Seeded from Throne’s MetaCubeX catalog ([throneproj/routeprofiles](https://github.com/throneproj/routeprofiles) `srslist.h` on the `rule-set` branch) plus regional extras from the [routeprofiles release](https://github.com/throneproj/routeprofiles/releases/tag/release) / `profile` branch, and AdBlock:
+
+- **CN / GFW**: `geoip-cn`, `geosite-cn`, `geosite-geolocation-cn`, `geosite-geolocation-!cn`, `geosite-gfw`, `geosite-greatfire`, `geosite-category-anticensorship`
+- **Iran / Russia**: `geoip-ir`, `geosite-ir`, `geosite-category-ir`, `geoip-ru`, `geosite-ru`, `geosite-category-ru`, `geosite-ru-available-only-inside`, `geoip-ru-blocked`, `geosite-ru-blocked`
+- **Private / ads**: `geoip-private`, `geosite-private`, `geosite-category-ads`, `geosite-category-ads-all`, `scepter-adblocksingbox`
+- **Popular services**: google, telegram, netflix, youtube, facebook/meta, twitter, discord, tiktok, spotify, github, openai / AI categories, streaming & games, apple/microsoft/amazon/cloudflare, …
+- **Release extras** (not in `srslist.h`): `antizapret`, `refilter-domains`, `refilter-ip`
+
+Full Throne autocomplete is ~2174 tags — we seed a curated subset (~69). Use **Add URL…** for anything else. Downloads use jsDelivr Cloudflare (`testingcf.jsdelivr.net`) for `raw.githubusercontent.com` URLs, matching Throne’s default mirror. Filter the list in Routing when browsing.
+
 ## Identifiers
 
 Aligned with App Store Connect (`com.time2map.vpn`, SKU `vpnwithtun`, Apple ID `6792749221`).
@@ -23,6 +96,32 @@ Owner/admin must create these under **Certificates, Identifiers & Profiles** on 
 3. **App Group** `group.com.time2map.vpn` — create and assign to **both** App IDs
 
 Without the extension App ID + shared group, Signing for the Packet Tunnel target will still fail.
+
+## Package DMG (distribution)
+
+From the **repo root**:
+
+```bash
+./scripts/make_dmg.sh
+```
+
+Produces `dist/Time2VPN-<version>-macos.dmg` (version from `MARKETING_VERSION` in `project.yml`).
+
+| Env | Purpose |
+|---|---|
+| `SIGN_IDENTITY` | Override auto-detected `Developer ID Application: …` |
+| `NOTARY_PROFILE` | Keychain profile for `xcrun notarytool` (preferred) |
+| `APPLE_API_KEY` + `APPLE_API_ISSUER` + `APPLE_API_KEY_PATH` | ASC API key notarization |
+| `SKIP_NOTARIZE=1` | Sign + DMG only |
+| `SKIP_SIGN=1` | Convenience DMG without Developer ID (not for colleagues) |
+| `DIST_DIR` | Output directory (default `dist/`) |
+
+**Will colleagues be able to run VPN if you build now?**
+
+- **No Developer ID + notarization on this Mac** → DMG is easy to share, but Gatekeeper / Network Extension will often fail for others. Not “works for everyone”.
+- **With** Developer ID Application signing + `notarytool` + staple → colleagues typically do **not** need their own Apple Team; VPN can work if App IDs / App Group / entitlements match the portal.
+
+The script prints RU/EN next steps when cert or notary credentials are missing. Full header comments: `scripts/make_dmg.sh`.
 
 ## Generate & open
 

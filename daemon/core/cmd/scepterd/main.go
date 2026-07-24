@@ -29,6 +29,6 @@ func main() {
 		c.Stop()
 		return
 	}
-	fmt.Println("scepterd: stub CLI — subcommands: version | smoke [config.json string]")
+	fmt.Println("scepterd: sing-box CLI — subcommands: version | smoke [config.json string]")
 	fmt.Println("NE c-archive: ./scripts/build_carchive.sh (see ARCHITECTURE.md)")
 }

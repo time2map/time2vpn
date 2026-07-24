@@ -1,5 +1,7 @@
 package box
 
+import C "github.com/sagernet/sing-box/constant"
+
 // Package box will own the sing-box Box lifecycle.
 //
 // Wire-in plan (next session or when deps are pinned):
@@ -13,7 +15,7 @@ package box
 
 // Version returns the embedded engine identity string.
 func Version() string {
-	return "scepter-core 0.1.0-stub (sing-box not linked yet)"
+	return "scepter-core 0.1.0 (sing-box " + C.Version + ")"
 }
 
 // TODO(sing-box): type BoxEngine struct { ... }; func NewBoxEngine() runtime.Engine

@@ -15,5 +15,8 @@
 	</array>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Required for NSOpenPanel (Per-App → Browse .app…) under App Sandbox -->
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
 </dict>
 </plist>

@@ -38,6 +38,15 @@ const char *scepter_core_version(void);
 /* Non-zero if start succeeded and stop has not been called. */
 int scepter_core_is_running(void);
 
+/* Optional counters since last successful start (may be NULL). */
+void scepter_core_stats(uint64_t *packets_in, uint64_t *packets_out);
+
+/* UDP/TCP port-53 packet counters since last successful start (may be NULL). */
+void scepter_core_dns_stats(uint64_t *dns_in, uint64_t *dns_out);
+
+/* Append slog + sing-box logs to this path (App Group tunnel.log). NULL resets to stderr. */
+int scepter_core_set_log_path(const char *path);
+
 #ifdef __cplusplus
 }
 #endif
