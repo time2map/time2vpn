@@ -16,7 +16,7 @@ GPL-3.0 open-source fork / analog of [Throne](https://github.com/throneproj/Thro
 
 ## Product intent (for Apple / reviewers)
 
-**Time2VPN** (repo name: Scepter) is a **macOS VPN client**. It configures and runs a user-consented VPN tunnel via Apple’s standard **Network Extension** APIs — specifically a **Packet Tunnel Provider** (`NETunnelProviderManager` / `NEPacketTunnelProvider` / `NEPacketTunnelFlow`). It is not adware, and it is not designed to conceal malicious behavior.
+**Time2VPN** (repo name: Scepter) is a **macOS VPN client**. It configures and runs a user-consented VPN tunnel via Apple’s standard **Network Extension** APIs — specifically a **Packet Tunnel Provider** (`NETunnelProviderManager` / `NEPacketTunnelProvider` / `NEPacketTunnelFlow`). It is not adware, and it is not designed to conceal malicious behavior. The signed app and Packet Tunnel extension carry the same statement in `NSHumanReadableCopyright` (Finder Get Info; obsolete equivalent `CFBundleGetInfoString`): Time2VPN, Time2Map, internal corporate Network Extension packet-tunnel client (`apps/macos-tunnel/project.yml`, `PacketTunnel/Info.plist`).
 
 | Topic | Fact |
 |---|---|
@@ -253,7 +253,7 @@ GPL-3.0 форк / аналог [Throne](https://github.com/throneproj/Throne): 
 
 ## Назначение продукта (для Apple / ревьюеров)
 
-**Time2VPN** (репозиторий: Scepter) — **VPN-клиент для macOS**. Туннель поднимается через стандартные API Apple **Network Extension** — **Packet Tunnel Provider** (`NETunnelProviderManager` / `NEPacketTunnelProvider` / `NEPacketTunnelFlow`). Это не adware и не средство сокрытия вредоносного поведения.
+**Time2VPN** (репозиторий: Scepter) — **VPN-клиент для macOS**. Туннель поднимается через стандартные API Apple **Network Extension** — **Packet Tunnel Provider** (`NETunnelProviderManager` / `NEPacketTunnelProvider` / `NEPacketTunnelFlow`). Это не adware и не средство сокрытия вредоносного поведения. То же назначение записано в подписанных бандлах приложения и Packet Tunnel в `NSHumanReadableCopyright` (окно «Свойства» в Finder; устаревший эквивалент — `CFBundleGetInfoString`): Time2VPN, Time2Map, внутренний корпоративный клиент Network Extension Packet Tunnel (`apps/macos-tunnel/project.yml`, `PacketTunnel/Info.plist`).
 
 | Тема | Факт |
 |---|---|

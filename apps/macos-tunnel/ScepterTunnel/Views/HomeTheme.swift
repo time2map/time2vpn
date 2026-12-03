@@ -29,6 +29,10 @@ enum HomeTheme {
 
   /// Soft teal — product accent (not system purple).
   static let accent = NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.56, alpha: 1)
+  /// Затемнённый акцент для заливки крупных кнопок: на светлом акценте
+  /// белый текст давал контраст ~2:1 и не читался.
+  static let accentDeep = NSColor(calibratedRed: 0.10, green: 0.50, blue: 0.36, alpha: 1)
+  static let dangerDeep = NSColor(calibratedRed: 0.72, green: 0.22, blue: 0.20, alpha: 1)
   static let accentMuted = NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.56, alpha: 0.18)
   static let danger = NSColor(calibratedRed: 0.88, green: 0.36, blue: 0.34, alpha: 1)
   static let dangerMuted = NSColor(calibratedRed: 0.88, green: 0.36, blue: 0.34, alpha: 0.18)
@@ -152,7 +156,8 @@ final class ConnectCircleButton: NSButton {
     case .connect:
       title = "Connect"
       contentTintColor = .white
-      layer?.backgroundColor = HomeTheme.cgColor(HomeTheme.accent)
+      // Затемнённый акцент: на светлом зелёном белый текст почти не читался.
+      layer?.backgroundColor = HomeTheme.cgColor(HomeTheme.accentDeep)
       spinner.stopAnimation(nil)
       spinner.isHidden = true
       toolTip = "Connect VPN"
@@ -161,7 +166,7 @@ final class ConnectCircleButton: NSButton {
     case .stop:
       title = "Stop"
       contentTintColor = .white
-      layer?.backgroundColor = HomeTheme.cgColor(HomeTheme.danger)
+      layer?.backgroundColor = HomeTheme.cgColor(HomeTheme.dangerDeep)
       spinner.stopAnimation(nil)
       spinner.isHidden = true
       toolTip = "Disconnect VPN"

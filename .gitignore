@@ -21,3 +21,9 @@ daemon/core/libscepter_core.h
 *.provisionprofile
 Secrets.xcconfig
 protocol/gen/
+
+# артефакты сборки и раздачи: сборки, DMG, архивы, профили внутри них
+dist/
+*.dmg
+*.xcarchive
+apps/macos-tunnel/.swiftpm/

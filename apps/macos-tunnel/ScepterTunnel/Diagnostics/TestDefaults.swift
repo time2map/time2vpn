@@ -100,7 +100,9 @@ enum LatencyDisplay {
   /// Throne: `<0` fail, `0` cleared/cancelled, `>0` measured ms.
   static func text(_ ms: Int?) -> String {
     guard let ms else { return "—" }
-    if ms < 0 { return "fail" }
+    // Неудачный замер показываем как «—», а не «fail»: это состояние данных,
+    // а не ошибка программы (в карточке рядом ещё и скорость).
+    if ms < 0 { return "—" }
     if ms == 0 { return "—" }
     return "\(ms) ms"
   }
@@ -121,15 +123,17 @@ enum SpeedDisplay {
   static func text(download: Double?, upload: Double?) -> String {
     let down = legText(download, arrow: "↓")
     let up = legText(upload, arrow: "↑")
+    // Единицу показываем только рядом с числом: «↓— ↑— Mbps» читалось как ошибка.
+    let hasNumber = (download ?? 0) > 0 || (upload ?? 0) > 0
     switch (down, up) {
     case (nil, nil):
       return "—"
     case let (d?, u?):
-      return "\(d) \(u) Mbps"
+      return hasNumber ? "\(d) \(u) Mbps" : "\(d) \(u)"
     case let (d?, nil):
-      return "\(d) Mbps"
+      return hasNumber ? "\(d) Mbps" : d
     case let (nil, u?):
-      return "\(u) Mbps"
+      return hasNumber ? "\(u) Mbps" : u
     }
   }
 
@@ -170,7 +174,7 @@ enum SpeedDisplay {
       if let completedDownloadMbps, completedDownloadMbps > 0 {
         down = String(format: "↓%.1f", completedDownloadMbps)
       } else if let completedDownloadMbps, completedDownloadMbps < 0 {
-        down = "↓fail"
+        down = "↓—"
       } else {
         down = "↓—"
       }
@@ -183,7 +187,7 @@ enum SpeedDisplay {
 
   private static func legText(_ mbps: Double?, arrow: String) -> String? {
     guard let mbps else { return nil }
-    if mbps < 0 { return "\(arrow)fail" }
+    if mbps < 0 { return "\(arrow)—" }
     if mbps == 0 { return nil }
     return String(format: "%@%.1f", arrow, mbps)
   }

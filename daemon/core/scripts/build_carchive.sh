@@ -36,6 +36,8 @@ build_one() {
       tags_arg=(-tags "${GO_BUILD_TAGS}")
     fi
 
+    # Go refuses to overwrite a lipo/fat archive ("not an object file").
+    rm -f "${OUT_DIR}/libscepter_core${suffix}.a" "${OUT_DIR}/libscepter_core${suffix}.h"
     GOOS=darwin GOARCH="$goarch" go build -buildmode=c-archive \
       "${tags_arg[@]}" \
       -o "${OUT_DIR}/libscepter_core${suffix}.a" ./cgo

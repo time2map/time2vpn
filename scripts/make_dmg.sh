@@ -332,20 +332,72 @@ APPEX_PATH="$APP_PATH/Contents/PlugIns/PacketTunnel.appex"
 info "Built: $APP_PATH"
 
 # ---------------------------------------------------------------------------
+# 3b) Provisioning profiles (ОБЯЗАТЕЛЬНО для распространения)
+# ---------------------------------------------------------------------------
+# NE-entitlement (com.apple.developer.networking.networkextension) — ограниченный:
+# без embedded.provisionprofile внутри бандла он не авторизуется на чужом Mac,
+# а нотаризация отвечает отказом. Профили создаются в портале Apple в разделе
+# Developer ID и кладутся в dist/profiles.
+PROFILE_APP_PATH="${PROFILE_APP:-$DIST_DIR/profiles/com.time2map.vpn.provisionprofile}"
+PROFILE_TUN_PATH="${PROFILE_TUN:-$DIST_DIR/profiles/com.time2map.vpn.tunnel.provisionprofile}"
+
+valid_profile() {  # $1 — профиль, $2 — ожидаемый bundle id; 0 = годится
+  local f="$1" bid="$2" dump
+  dump=$(security cms -D -i "$f" 2>/dev/null | plutil -p - 2>/dev/null)
+  echo "$dump" | grep -q "\"com.apple.application-identifier\" => \"${DEVELOPMENT_TEAM:-$TEAM}.${bid}\"" || {
+    warn "$(basename "$f"): application-identifier не $bid  → $(echo "$dump" | grep -o '"com.apple.application-identifier" => "[^"]*"' | head -1)"
+    return 1
+  }
+  # именно packet-tunnel-provider (app extension), а не ...-systemextension
+  echo "$dump" | grep -q '"packet-tunnel-provider"' || {
+    warn "$(basename "$f"): нет packet-tunnel-provider (есть только systemextension-вариант?)"
+    return 1
+  }
+  return 0
+}
+
+if [[ -f "$PROFILE_APP_PATH" && -f "$PROFILE_TUN_PATH" ]]; then
+  info "Embedding provisioning profiles"
+  PROFILE_OK=1
+  valid_profile "$PROFILE_APP_PATH" "com.time2map.vpn" || PROFILE_OK=0
+  valid_profile "$PROFILE_TUN_PATH" "com.time2map.vpn.tunnel" || PROFILE_OK=0
+  [[ "$PROFILE_OK" == "1" ]] || die "профили не подходят (см. выше). Нужны Developer ID профили для
+       com.time2map.vpn и com.time2map.vpn.tunnel, в обоих — capability «Packet Tunnel Provider»
+       (НЕ «(System Extension)»). Подробности: dist/README-dostavka.md"
+  mkdir -p "$APPEX_PATH/Contents"
+  cp -f "$PROFILE_TUN_PATH" "$APPEX_PATH/Contents/embedded.provisionprofile"
+  cp -f "$PROFILE_APP_PATH" "$APP_PATH/Contents/embedded.provisionprofile"
+  for p in "$PROFILE_APP_PATH" "$PROFILE_TUN_PATH"; do
+    security cms -D -i "$p" 2>/dev/null | plutil -p - 2>/dev/null \
+      | grep -q "packet-tunnel-provider" \
+      || warn "$(basename "$p") не содержит packet-tunnel-provider — это не Developer ID профиль?"
+  done
+else
+  warn "Нет профилей в $DIST_DIR/profiles — Network Extension не авторизуется на других Mac,"
+  warn "и нотаризация, скорее всего, откажет. Подробности: dist/README-dostavka.md"
+fi
+
+# ---------------------------------------------------------------------------
 # 4) Codesign (appex → app, hardened runtime, nested)
 # ---------------------------------------------------------------------------
 
 if [[ "$SKIP_SIGN" != "1" ]]; then
-  info "Codesigning appex + app (hardened runtime, deep)"
+  info "Codesigning appex + app (hardened runtime, без --deep)"
+
+  # --deep запаковывает в подпись временные .cstemp и потом они «пропадают» —
+  # отсюда «a sealed resource is missing or invalid». Подписываем по порядку.
+  find "$APP_PATH" -name "*.cstemp" -delete 2>/dev/null || true
 
   # Nested binaries / frameworks first (deep), then appex, then outer app.
-  codesign --force --deep --options runtime --timestamp \
+  codesign --force --options runtime --timestamp \
     --entitlements "$ENT_APPEX" \
+    --generate-entitlement-der \
     --sign "$IDENTITY" \
     "$APPEX_PATH"
 
-  codesign --force --deep --options runtime --timestamp \
+  codesign --force --options runtime --timestamp \
     --entitlements "$ENT_APP" \
+    --generate-entitlement-der \
     --sign "$IDENTITY" \
     "$APP_PATH"
 
@@ -353,6 +405,32 @@ if [[ "$SKIP_SIGN" != "1" ]]; then
   SIGNED="yes"
 else
   warn "Skipping codesign (SKIP_SIGN=1 or no Developer ID). DMG will not be Gatekeeper-safe."
+fi
+
+# ---------------------------------------------------------------------------
+# 4b) Notarize the .app itself (so the ticket survives being dragged out of DMG)
+# ---------------------------------------------------------------------------
+
+APP_NOTARIZED="no"
+if [[ "$SKIP_NOTARIZE" != "1" && "${NOTARIZE_APP:-1}" == "1" ]]; then
+  NARGS_APP=(submit --wait)
+  if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    NARGS_APP+=(--keychain-profile "$NOTARY_PROFILE")
+  elif [[ -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_ISSUER:-}" && -n "${APPLE_API_KEY_PATH:-}" ]]; then
+    NARGS_APP+=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+  fi
+  if [[ ${#NARGS_APP[@]} -gt 2 ]]; then
+    info "Notarizing app bundle (это отдельная отправка, ~2–10 мин)"
+    APP_ZIP="$DIST_DIR/.Time2VPN-app.zip"
+    ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
+    if xcrun notarytool "${NARGS_APP[@]}" "$APP_ZIP"; then
+      xcrun stapler staple "$APP_PATH" && APP_NOTARIZED="yes"
+      info "App bundle stapled"
+    else
+      warn "Нотаризация приложения не прошла — смотрите вывод выше (частая причина: нет Developer ID профилей)"
+    fi
+    rm -f "$APP_ZIP"
+  fi
 fi
 
 # ---------------------------------------------------------------------------

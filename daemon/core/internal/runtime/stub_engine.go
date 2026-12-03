@@ -57,6 +57,7 @@ func (e *BoxEngine) Start(configJSON string) error {
 		include.EndpointRegistry(),
 		dnsRegistry,
 		include.ServiceRegistry(),
+		include.CertificateProviderRegistry(),
 	)
 
 	ctx = singservice.ContextWith[adapter.PlatformInterface](ctx, platform)

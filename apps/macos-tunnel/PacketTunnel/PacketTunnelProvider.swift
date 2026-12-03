@@ -95,6 +95,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
   /// Must stay aligned with `SingBoxConfigBuilder` tun address.
   private static let tunIPv4Address = "10.255.0.1"
+  /// ULA-адрес для IPv6-ветки туннеля. Существует только чтобы завернуть
+  /// IPv6 в туннель и не дать трафику уйти мимо него.
+  private static let tunIPv6Address = "fdfe:dcba:9876::1"
   /// Public resolver as NE DNS target. Queries are hijacked by sing-box (`hijack-dns` +
   /// `dns.strategy=ipv4_only`). Do NOT point NE DNS at the TUN next-hop (10.255.0.2):
   /// that address is only meaningful for system-stack TCP NAT (which we do not use
@@ -111,14 +114,25 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     ipv4.excludedRoutes = excludedIPv4Routes(from: configJSON)
     settings.ipv4Settings = ipv4
 
-    // sing-box tun inbound config currently doesn't assign an IPv6 address.
-    // Keep NE IPv6 disabled to avoid injecting unusable IPv6 packets into sing-tun.
-    settings.ipv6Settings = nil
+    // IPv6 НЕЛЬЗЯ оставлять незакрытым: если у сети есть IPv6, приложение уйдёт
+    // напрямую по нему мимо туннеля. Поэтому заводим ULA-адрес и уводим весь
+    // IPv6 в туннель. Ядро IPv6 не несёт — такие пакеты просто пропадут, но
+    // утечки не будет (fail-closed), а Happy Eyeballs откатится на IPv4.
+    let ipv6 = NEIPv6Settings(addresses: [tunIPv6Address],
+                              networkPrefixLengths: [NSNumber(value: 64)])
+    ipv6.includedRoutes = [NEIPv6Route.default()]
+    settings.ipv6Settings = ipv6
 
     let dns = NEDNSSettings(servers: systemDNSServers)
     dns.matchDomains = [""] // empty string ⇒ all domains
     settings.dnsSettings = dns
     settings.mtu = 1400
+
+    // ВАЖНО: includeAllNetworks / enforceRoutes в NEPacketTunnelNetworkSettings
+    // на macOS НЕ существуют (API_UNAVAILABLE(macos)) — они только для iOS.
+    // На macOS тот же эффект даёт NEVPNProtocol.includeAllNetworks, который
+    // ставится в TunnelHost.swift рядом с созданием NETunnelProviderProtocol.
+
     return settings
   }
 

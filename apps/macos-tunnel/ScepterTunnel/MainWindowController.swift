@@ -49,6 +49,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
   private var statusTitleLabel: NSTextField!
   private var statusSubtitleLabel: NSTextField!
   private var latencyLabel: NSTextField!
+  private var protectionLabel: NSTextField!
+  private var checkExitButton: NSButton!
+  private var killSwitchEnabled = false
   private var connectButton: ConnectCircleButton!
   private var profileCardButton: ProfileCardButton!
 
@@ -225,11 +228,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     detailHost.translatesAutoresizingMaskIntoConstraints = false
     tabBar.translatesAutoresizingMaskIntoConstraints = false
 
+    // Top bar and ⋯ button must share one height (was 28 vs 40 → AL conflict).
+    let topBarControlSize = HomeTheme.minHitTarget - 4
     NSLayoutConstraint.activate([
       topBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
       topBar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: HomeTheme.margin),
       topBar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -HomeTheme.marginCompact),
-      topBar.heightAnchor.constraint(equalToConstant: 28),
+      topBar.heightAnchor.constraint(equalToConstant: topBarControlSize),
 
       paneStack.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 8),
       paneStack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -246,8 +251,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
       tabBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
       tabBar.heightAnchor.constraint(equalToConstant: 68),
 
-      moreMenuButton.widthAnchor.constraint(equalToConstant: HomeTheme.minHitTarget - 4),
-      moreMenuButton.heightAnchor.constraint(equalToConstant: HomeTheme.minHitTarget - 4),
+      moreMenuButton.widthAnchor.constraint(equalToConstant: topBarControlSize),
+      moreMenuButton.heightAnchor.constraint(equalToConstant: topBarControlSize),
     ])
 
     return root
@@ -372,6 +377,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     latencyLabel.textColor = HomeTheme.tertiaryText
     latencyLabel.lineBreakMode = .byTruncatingMiddle
 
+    // Строка защиты: состояние киллсвитча + проверка фактического выхода.
+    protectionLabel = HomeTheme.label("Not protected", style: .caption1, weight: .medium)
+    protectionLabel.textColor = HomeTheme.tertiaryText
+    protectionLabel.lineBreakMode = .byTruncatingMiddle
+    checkExitButton = NSButton(title: "Check exit", target: self, action: #selector(checkExitTapped))
+    checkExitButton.bezelStyle = .inline
+    checkExitButton.isBordered = false
+    checkExitButton.font = HomeTheme.TextStyle.caption1.font(weight: .semibold)
+    checkExitButton.contentTintColor = HomeTheme.accent
+    checkExitButton.setAccessibilityLabel("Check exit IP")
+
+    let protectionRow = NSStackView(views: [protectionLabel, checkExitButton])
+    protectionRow.orientation = .horizontal
+    protectionRow.alignment = .firstBaseline
+    protectionRow.spacing = 10
+
     connectButton = ConnectCircleButton()
     connectButton.target = self
     connectButton.action = #selector(toggleStartStop)
@@ -380,26 +401,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     profileCardButton.target = self
     profileCardButton.action = #selector(openProfilesPane)
 
-    let hero = NSStackView(views: [statusTitleLabel, statusSubtitleLabel, latencyLabel])
+    let hero = NSStackView(views: [statusTitleLabel, statusSubtitleLabel, latencyLabel, protectionRow])
     hero.orientation = .vertical
     hero.alignment = .centerX
     hero.spacing = 6
 
-    let content = NSStackView(views: [hero, connectButton, profileCardButton])
+    // Пустоты по краям: заголовок сверху, кнопка в центре, карточка профиля внизу.
+    let topGap = NSView()
+    let bottomGap = NSView()
+    for gap in [topGap, bottomGap] {
+      gap.setContentHuggingPriority(.defaultLow, for: .vertical)
+      gap.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+    }
+    let content = NSStackView(views: [hero, topGap, connectButton, bottomGap, profileCardButton])
     content.orientation = .vertical
     content.alignment = .centerX
-    content.spacing = 28
-    content.setCustomSpacing(36, after: hero)
-    content.setCustomSpacing(40, after: connectButton)
+    content.spacing = 16
 
     pane.addSubview(content)
     content.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
       content.centerXAnchor.constraint(equalTo: pane.centerXAnchor),
-      content.centerYAnchor.constraint(equalTo: pane.centerYAnchor, constant: -24),
+      content.topAnchor.constraint(equalTo: pane.topAnchor, constant: 20),
+      content.bottomAnchor.constraint(equalTo: pane.bottomAnchor, constant: -16),
       content.leadingAnchor.constraint(greaterThanOrEqualTo: pane.leadingAnchor, constant: HomeTheme.margin),
       content.trailingAnchor.constraint(lessThanOrEqualTo: pane.trailingAnchor, constant: -HomeTheme.margin),
       profileCardButton.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -(HomeTheme.margin * 2)),
+      topGap.heightAnchor.constraint(equalTo: bottomGap.heightAnchor),
       connectButton.widthAnchor.constraint(equalToConstant: 88),
       connectButton.heightAnchor.constraint(equalToConstant: 88),
       statusTitleLabel.widthAnchor.constraint(lessThanOrEqualTo: pane.widthAnchor, constant: -(HomeTheme.margin * 2)),
@@ -425,28 +453,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     groupPopup.action = #selector(groupPopupChanged)
     groupPopup.setAccessibilityLabel("Profile group")
 
-    let addBtn = makeTextButton("Add", action: #selector(addProfile))
-    let editBtn = makeTextButton("Edit", action: #selector(editProfile))
-    let importBtn = makeTextButton("Import", action: #selector(importFromClipboard))
-    let speedBtn = makeTextButton("Speed", action: #selector(testSpeedSelected))
-    let actions = NSStackView(views: [addBtn, editBtn, importBtn, speedBtn])
-    actions.orientation = .horizontal
-    actions.spacing = 8
-
-    let header = NSStackView(views: [title, NSView(), actions])
-    header.orientation = .horizontal
-    header.alignment = .centerY
-
-    let routeHint = HomeTheme.label("Each profile can use its own route", style: .caption1)
-    routeHint.textColor = HomeTheme.secondaryText
-    routeHint.lineBreakMode = .byTruncatingTail
+    // Остальные действия (изменить, удалить, тесты) есть в контекстном меню карточки.
+    let addBtn = NSButton(title: "New Profile", target: self, action: #selector(showAddMenu(_:)))
+    addBtn.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+    addBtn.imagePosition = .imageLeading
+    addBtn.bezelStyle = .rounded
+    addBtn.font = HomeTheme.TextStyle.callout.font(weight: .semibold)
+    addBtn.contentTintColor = HomeTheme.accent
+    addBtn.setAccessibilityLabel("New profile")
 
     let groupCaption = HomeTheme.label("Group", style: .caption1, weight: .medium)
     groupCaption.textColor = HomeTheme.secondaryText
     let groupRow = NSStackView(views: [groupCaption, groupPopup])
     groupRow.orientation = .horizontal
     groupRow.alignment = .centerY
-    groupRow.spacing = 10
+    groupRow.spacing = 8
+
+    // Группа — в шапку, рядом с главным действием: раньше она висела по центру экрана.
+    let header = NSStackView(views: [title, NSView(), groupRow, addBtn])
+    header.orientation = .horizontal
+    header.alignment = .centerY
+    header.spacing = 12
 
     profilesTable = NSTableView()
     profilesTable.style = .plain
@@ -493,12 +520,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     )
     profilesEmptyView.isHidden = true
 
-    let stack = NSStackView(views: [header, routeHint, groupRow, scroll])
+    let stack = NSStackView(views: [header, scroll])
     stack.orientation = .vertical
     stack.alignment = .width
     stack.spacing = 14
-    stack.setCustomSpacing(6, after: header)
-    stack.setCustomSpacing(14, after: routeHint)
 
     pane.addSubview(stack)
     pane.addSubview(profilesEmptyView)
@@ -661,14 +686,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     return pane
   }
 
-  private func makeTextButton(_ title: String, action: Selector) -> NSButton {
-    let btn = NSButton(title: title, target: self, action: action)
-    btn.bezelStyle = .rounded
-    btn.font = HomeTheme.TextStyle.callout.font(weight: .semibold)
-    btn.contentTintColor = HomeTheme.accent
-    btn.focusRingType = .exterior
-    return btn
+  @objc private func showAddMenu(_ sender: NSButton) {
+    let m = NSMenu()
+    let new = m.addItem(withTitle: "New Profile…", action: #selector(addProfile), keyEquivalent: "")
+    new.target = self
+    let paste = m.addItem(withTitle: "Import from Clipboard…", action: #selector(importFromClipboard), keyEquivalent: "")
+    paste.target = self
+    m.addItem(.separator())
+    let share = m.addItem(withTitle: "Import Share Link…", action: #selector(importShareLinkDialog), keyEquivalent: "")
+    share.target = self
+    m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
   }
+
 
   private func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
     let f = NSTextField(labelWithString: text)
@@ -1018,6 +1047,69 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
     }
     updateRunningLabel()
     updateStartStopAppearance()
+    refreshProtectionUI()
+  }
+
+  /// Одна строка про защиту: поднят ли туннель и включён ли киллсвитч.
+  private func refreshProtectionUI() {
+    guard let protectionLabel else { return }
+    TunnelHost.isKillSwitchEnabled { [weak self] enabled in
+      guard let self else { return }
+      self.killSwitchEnabled = enabled
+      self.renderProtectionLabel()
+    }
+  }
+
+  private func renderProtectionLabel() {
+    guard let protectionLabel else { return }
+    if isTunnelUp {
+      if killSwitchEnabled {
+        protectionLabel.stringValue = "Protected · kill switch on"
+        protectionLabel.textColor = HomeTheme.accent
+      } else {
+        protectionLabel.stringValue = "Tunnel up · kill switch off"
+        protectionLabel.textColor = NSColor.systemOrange
+      }
+    } else {
+      protectionLabel.stringValue = "Not protected"
+      protectionLabel.textColor = HomeTheme.tertiaryText
+    }
+  }
+
+  /// Фактический выход: запрос идёт через системный маршрут, то есть через туннель.
+  @objc private func checkExitTapped() {
+    checkExitButton.isEnabled = false
+    protectionLabel.stringValue = "Checking exit…"
+    protectionLabel.textColor = HomeTheme.secondaryText
+
+    // ipinfo.io: у ifconfig.co база устарела и отдавала «Ukraine» для испанского IP.
+    var request = URLRequest(url: URL(string: "https://ipinfo.io/json")!)
+    request.timeoutInterval = 12
+    URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+      var message = "Exit: unknown"
+      var color = NSColor.systemOrange
+      if let data,
+         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        let ip = object["ip"] as? String ?? "?"
+        let country = object["country"] as? String ?? "?"
+        let city = object["city"] as? String ?? ""
+        message = city.isEmpty ? "Exit: \(country) · \(ip)" : "Exit: \(country) · \(city) · \(ip)"
+        color = self?.isTunnelUp == true ? HomeTheme.accent : NSColor.systemRed
+      } else if error != nil {
+        message = "Exit: no answer"
+        color = NSColor.systemRed
+      }
+      DispatchQueue.main.async {
+        self?.protectionLabel.stringValue = message
+        self?.protectionLabel.textColor = color
+        self?.checkExitButton.isEnabled = true
+      }
+    }.resume()
+  }
+
+  /// Туннель поднят и держит статус (не «Disconnected»/«Invalid»).
+  private var isTunnelUp: Bool {
+    isConnectedLike && vpnStatus != .disconnected && vpnStatus != .invalid
   }
 
   private func homeSpeedText(for profile: VPNProfile?) -> String? {
@@ -1030,6 +1122,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
         completedDownloadMbps: liveSpeedDownloadMbps[profile.id]
       )
     }
+    // Скорость прошлого замера не выдаём за текущую, пока туннель не поднят.
+    guard isTunnelUp else { return nil }
     let text = SpeedDisplay.text(download: profile.speedMbps, upload: profile.speedUploadMbps)
     return text == "—" ? nil : text
   }
@@ -1717,6 +1811,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTableV
         completedDownloadMbps: liveSpeedDownloadMbps[profile.id]
       )
     }
+    // В списке профилей показываем результат последнего замера — это метрика сервера.
     return SpeedDisplay.text(download: profile.speedMbps, upload: profile.speedUploadMbps)
   }
 
@@ -1827,6 +1922,7 @@ private final class ProfileRowView: NSTableCellView {
   private let card = NSView()
   private var onRouteChanged: ((Int?) -> Void)?
   private var isConfiguring = false
+  private var column = NSStackView()
 
   init(identifier: NSUserInterfaceItemIdentifier) {
     super.init(frame: .zero)
@@ -1838,10 +1934,16 @@ private final class ProfileRowView: NSTableCellView {
     card.layer?.borderWidth = 1
     card.layer?.borderColor = HomeTheme.cgColor(HomeTheme.border)
 
-    nameField.lineBreakMode = .byWordWrapping
-    nameField.maximumNumberOfLines = 2
-    nameField.cell?.wraps = true
+    // Одна строка + обрезка по хвосту: иначе длинные имена переносились
+    // на вторую строку и карточки становились разной высоты.
+    nameField.lineBreakMode = .byTruncatingTail
+    nameField.maximumNumberOfLines = 1
+    nameField.cell?.wraps = false
+    nameField.cell?.isScrollable = false
+    nameField.alignment = .left
     nameField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    nameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    detailField.alignment = .left
     detailField.textColor = HomeTheme.secondaryText
     detailField.lineBreakMode = .byTruncatingMiddle
     detailField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -1874,21 +1976,29 @@ private final class ProfileRowView: NSTableCellView {
     metrics.spacing = 2
     metrics.setContentHuggingPriority(.required, for: .horizontal)
 
+    text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    text.setHuggingPriority(.defaultLow, for: .horizontal)
     let top = NSStackView(views: [text, metrics])
     top.orientation = .horizontal
     top.alignment = .centerY
     top.spacing = 8
     top.distribution = .fill
 
-    let routeRow = NSStackView(views: [routeCaption, routePopup])
+    // Список маршрута не растягиваем: он должен читаться как выбор, а не как поле ввода.
+    let routeSpacer = NSView()
+    routeSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    routeSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    let routeRow = NSStackView(views: [routeCaption, routePopup, routeSpacer])
     routeRow.orientation = .horizontal
     routeRow.alignment = .centerY
     routeRow.spacing = 8
     routeRow.distribution = .fill
 
-    let column = NSStackView(views: [top, routeRow])
+    column = NSStackView(views: [top, routeRow])
     column.orientation = .vertical
-    column.alignment = .width
+    // .width не растягивал строки: содержимое прижималось вправо.
+    // Ширину строк задаём явно, а выравнивание — по левому краю.
+    column.alignment = .leading
     column.spacing = 6
 
     addSubview(card)
@@ -1907,6 +2017,10 @@ private final class ProfileRowView: NSTableCellView {
       latencyField.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
       speedField.widthAnchor.constraint(greaterThanOrEqualToConstant: 72),
       routePopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 140),
+      routePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
+      text.trailingAnchor.constraint(lessThanOrEqualTo: metrics.leadingAnchor, constant: -8),
+      top.widthAnchor.constraint(equalTo: column.widthAnchor),
+      routeRow.widthAnchor.constraint(equalTo: column.widthAnchor),
       heightAnchor.constraint(greaterThanOrEqualToConstant: HomeTheme.minHitTarget + 36),
     ])
   }

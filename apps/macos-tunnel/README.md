@@ -85,7 +85,7 @@ Aligned with App Store Connect (`com.time2map.vpn`, SKU `vpnwithtun`, Apple ID `
 | App bundle ID | `com.time2map.vpn` |
 | Tunnel appex | `com.time2map.vpn.tunnel` |
 | App Group | `group.com.time2map.vpn` |
-| DEVELOPMENT_TEAM | *(empty — set in Xcode; do not invent)* |
+| DEVELOPMENT_TEAM | `6U423BBFNH` (shared by both targets in `project.yml`) |
 
 ### Portal checklist (ASC alone is not enough)
 
@@ -147,7 +147,26 @@ open Scepter.xcodeproj
    - **App Groups** → `group.com.time2map.vpn`
 4. Complete the portal checklist above if Xcode cannot create the App IDs / group.
 
-`DEVELOPMENT_TEAM` is intentionally left empty in `project.yml` until you have a real 10-character Team ID from Membership details. Do not put a Personal Team ID here — Packet Tunnel will not provision.
+Both targets set `DEVELOPMENT_TEAM`, `CODE_SIGN_STYLE: Automatic`, and `CODE_SIGN_IDENTITY: Apple Development` in `project.yml` (Debug and Release for Xcode). Do **not** put a Personal Team ID here — Packet Tunnel will not provision. Do **not** hardcode `Developer ID Application` in the Xcode project — that is only for `scripts/make_dmg.sh` post-sign.
+
+### "Embedded binary is not signed with the same certificate as the parent app"
+
+Yes — this fails the build. It means **Scepter** (host) and **PacketTunnel.appex** were signed with different identities (typical after Developer ID DMG packaging, cert revocation, or one target left on Developer ID while the other uses Apple Development).
+
+**Fix (Xcode):**
+
+1. `cd apps/macos-tunnel && xcodegen generate` (picks up `project.yml` signing pins).
+2. **Product → Clean Build Folder** (⇧⌘K).
+3. Delete DerivedData for this project:
+   - Xcode → Settings → Locations → Derived Data → arrow → remove `Scepter-*`, **or**
+   - `rm -rf ~/Library/Developer/Xcode/DerivedData/Scepter-*`
+   - also clear local caches: `rm -rf apps/macos-tunnel/.derivedData apps/macos-tunnel/build`
+4. Target **Scepter** and **PacketTunnel** → **Signing & Capabilities**:
+   - same **Team** (`6U423BBFNH` / org, not Personal Team)
+   - **Automatically manage signing** on
+   - Signing Certificate shows **Apple Development** (not Developer ID Application)
+5. If `security find-identity -v -p codesigning` shows `CSSMERR_TP_CERT_REVOKED` on Apple Development / Developer ID: Xcode → Settings → Accounts → team → **Manage Certificates…** → **+** → **Apple Development**, then remove the revoked certs from Keychain Access if they still appear.
+6. **Product → Run** (Debug).
 
 ### Find the real Team ID
 

@@ -34,6 +34,24 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: "13.0"
     SWIFT_VERSION: "5.0"
     CLANG_ENABLE_MODULES: YES
+    # Обязательно для нотаризации: без hardened runtime Apple отклоняет отправку.
+    # Держим в спецификации, а не в pbxproj — иначе xcodegen затирает при генерации.
+    ENABLE_HARDENED_RUNTIME: YES
+  configs:
+    # Pin Development identity for Xcode Run / xcodebuild. Never leave this unset:
+    # after a Developer ID DMG build (or cert revocation), Automatic can pick
+    # "Developer ID Application" for one target and "Apple Development" for the
+    # other → "Embedded binary is not signed with the same certificate…".
+    # Distribution Developer ID is applied only by scripts/make_dmg.sh re-sign.
+    Debug:
+      CODE_SIGN_IDENTITY: "Apple Development"
+      "CODE_SIGN_IDENTITY[sdk=macosx*]": "Apple Development"
+    Release:
+      # Архив собираем с development-идентичностью: Developer ID применяется
+      # на экспорте (метод developer-id), где Xcode 27 сам меняет entitlement
+      # Network Extension на вариант с суффиксом -systemextension.
+      CODE_SIGN_IDENTITY: "Apple Development"
+      "CODE_SIGN_IDENTITY[sdk=macosx*]": "Apple Development"
 
 targets:
   Scepter:
@@ -45,16 +63,30 @@ targets:
           - "*.entitlements"
     settings:
       base:
+        # Target-level copy so Signing & Capabilities never shows an empty Team
+        # while the sibling target inherits a different identity from UI overrides.
+        DEVELOPMENT_TEAM: "6U423BBFNH"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "Apple Development"
         PRODUCT_BUNDLE_IDENTIFIER: com.time2map.vpn
         PRODUCT_NAME: Time2VPN
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_KEY_CFBundleDisplayName: Time2VPN
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
-        INFOPLIST_KEY_NSHumanReadableCopyright: "GPL-3.0"
+        # Finder Get Info. NSHumanReadableCopyright is the key macOS shows;
+        # CFBundleGetInfoString is Apple's obsolete equivalent of the same notice.
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Time2Map. Time2VPN is an internal corporate VPN client (Network Extension Packet Tunnel) for Time2Map, not a mass-market product. GPL-3.0."
+        INFOPLIST_KEY_CFBundleGetInfoString: "Copyright © 2026 Time2Map. Time2VPN is an internal corporate VPN client (Network Extension Packet Tunnel) for Time2Map, not a mass-market product. GPL-3.0."
         # Regular Dock app; principal class required for AppKit without a Main nib.
         # Do not set LSUIElement / LSBackgroundOnly.
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        # Обязательно для системных расширений категории network_extension:
+        # без этого ключа sysextd отклоняет активацию с сообщением
+        # «extensions belonging to ... require the presence of the
+        # 'NSSystemExtensionUsageDescription' property».
+        INFOPLIST_KEY_NSSystemExtensionUsageDescription: "Time2VPN устанавливает сетевое системное расширение, чтобы весь трафик шёл через защищённый туннель. Без него VPN не работает."
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: ScepterTunnel/ScepterTunnel.entitlements
@@ -62,15 +94,20 @@ targets:
         # See apps/desktop/src/macos/ for the ObjC++ NETunnelProviderManager bridge.
         OTHER_LDFLAGS:
           - "-lsqlite3"
+
     dependencies:
       - target: PacketTunnel
         embed: true
+        codeSign: true
       - sdk: libsqlite3.tbd
     scheme:
       testTargets: []
 
   PacketTunnel:
-    type: app-extension
+    # ВАЖНО: system-extension, а не app-extension. По TN3134 macOS-провайдер,
+    # упакованный как app extension, распространяется ТОЛЬКО через App Store;
+    # для Developer ID обязательны system extension + entitlement с суффиксом.
+    type: system-extension
     platform: macOS
     sources:
       - path: PacketTunnel
@@ -82,8 +119,21 @@ targets:
         name: Shared
     settings:
       base:
+        DEVELOPMENT_TEAM: "6U423BBFNH"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "Apple Development"
         PRODUCT_BUNDLE_IDENTIFIER: com.time2map.vpn.tunnel
-        PRODUCT_NAME: PacketTunnel
+        # ВАЖНО: OSSystemExtensionRequest ищет бандл по имени, равному bundle id
+        # («<id>.systemextension»). С именем PacketTunnel.systemextension активация
+        # всегда падает с «Extension not found in App bundle» (подтверждено DTS Apple).
+        PRODUCT_NAME: com.time2map.vpn.tunnel
+        # Имя Swift-модуля оставляем прежним, чтобы не менялись имена классов
+        # в Info.plist (NEProviderClasses -> PacketTunnel.PacketTunnelProvider).
+        PRODUCT_MODULE_NAME: PacketTunnel
+        # Системное расширение не устанавливается само — его вшивает приложение
+        # в Contents/Library/SystemExtensions.
+        SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: PacketTunnel/Info.plist
         CODE_SIGN_ENTITLEMENTS: PacketTunnel/PacketTunnel.entitlements
@@ -103,9 +153,9 @@ targets:
           - "NetworkExtension"
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
-          # Host app Frameworks only — do not use @executable_path/../Frameworks
-          # (that path is for embedded 3rd-party frameworks inside the appex).
+          # Путь для расширения внутри Contents/Library/SystemExtensions.
           - "@executable_path/../../../../Frameworks"
+
     dependencies:
       # System frameworks: link via OTHER_LDFLAGS / Swift autolink, do NOT add
       # NetworkExtension.framework here (triggers Embed/Copy of the codeless SDK stub).

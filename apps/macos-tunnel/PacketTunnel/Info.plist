@@ -8,26 +8,40 @@
 	<string>Time2VPN Tunnel</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleGetInfoString</key>
+	<string>Copyright © 2026 Time2Map. Time2VPN is an internal corporate VPN client (Network Extension Packet Tunnel) for Time2Map, not a mass-market product. GPL-3.0.</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
+	<!-- SYSX = системное расширение (Developer ID-совместимая упаковка NE) -->
 	<key>CFBundlePackageType</key>
-	<string>XPC!</string>
+	<string>SYSX</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<key>NSExtension</key>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Time2Map. Time2VPN is an internal corporate VPN client (Network Extension Packet Tunnel) for Time2Map, not a mass-market product. GPL-3.0.</string>
+	<!-- sysextd требует этот ключ В САМОМ РАСШИРЕНИИ (не только в приложении). -->
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>Time2VPN устанавливает сетевое системное расширение, чтобы весь трафик шёл через защищённый туннель.</string>
+	<!--
+	  Системное расширение объявляет провайдеров не через NSExtension, а через
+	  NEProviderClasses: точка расширения → класс. NSExtension нужен только
+	  app extension, который по TN3134 на macOS допустим лишь в App Store.
+	-->
+	<key>NetworkExtension</key>
 	<dict>
-		<key>NSExtensionPointIdentifier</key>
-		<string>com.apple.networkextension.packet-tunnel</string>
-		<key>NSExtensionPrincipalClass</key>
-		<string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string>
+		<key>NEProviderClasses</key>
+		<dict>
+			<key>com.apple.networkextension.packet-tunnel</key>
+			<string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string>
+		</dict>
 	</dict>
 </dict>
 </plist>

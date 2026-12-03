@@ -1,6 +1,7 @@
 package box
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/netip"
@@ -82,6 +83,11 @@ func (p *NEPlatformInterface) OpenInterface(options *tun.Options, platformOption
 	return p.tun, nil
 }
 
+func (p *NEPlatformInterface) ProcessPlatformOptions(options option.TunPlatformOptions) error {
+	_ = options
+	return nil
+}
+
 func (p *NEPlatformInterface) UsePlatformDefaultInterfaceMonitor() bool {
 	return true
 }
@@ -123,12 +129,9 @@ func (p *NEPlatformInterface) RequestPermissionForWIFIState() error {
 	return nil
 }
 
-func (p *NEPlatformInterface) ReadWIFIState() adapter.WIFIState {
+func (p *NEPlatformInterface) ReadWIFIState(ctx context.Context) adapter.WIFIState {
+	_ = ctx
 	return adapter.WIFIState{}
-}
-
-func (p *NEPlatformInterface) SystemCertificates() []string {
-	return nil
 }
 
 func (p *NEPlatformInterface) UsePlatformWIFIMonitor() bool {
@@ -142,6 +145,70 @@ func (p *NEPlatformInterface) UsePlatformNotification() bool {
 func (p *NEPlatformInterface) SendNotification(notification *adapter.Notification) error {
 	_ = notification
 	return nil
+}
+
+func (p *NEPlatformInterface) CancelNotification(identifier string, typeID int32) error {
+	_ = identifier
+	_ = typeID
+	return nil
+}
+
+func (p *NEPlatformInterface) UsePlatformNeighborResolver() bool {
+	return false
+}
+
+func (p *NEPlatformInterface) StartNeighborMonitor(listener adapter.NeighborUpdateListener) error {
+	_ = listener
+	return os.ErrInvalid
+}
+
+func (p *NEPlatformInterface) CloseNeighborMonitor(listener adapter.NeighborUpdateListener) error {
+	_ = listener
+	return nil
+}
+
+func (p *NEPlatformInterface) UsePlatformShell() bool {
+	return false
+}
+
+func (p *NEPlatformInterface) CheckPlatformShell() error {
+	return nil
+}
+
+func (p *NEPlatformInterface) OpenShellSession(user *adapter.PlatformUser, command string, env []string, term string, rows int32, cols int32) (adapter.ShellSession, error) {
+	_ = user
+	_ = command
+	_ = env
+	_ = term
+	_ = rows
+	_ = cols
+	return nil, os.ErrInvalid
+}
+
+func (p *NEPlatformInterface) LookupUser(username string) (*adapter.PlatformUser, error) {
+	_ = username
+	return nil, os.ErrInvalid
+}
+
+func (p *NEPlatformInterface) LookupSFTPServer() (string, error) {
+	return "", os.ErrInvalid
+}
+
+func (p *NEPlatformInterface) ReadSystemSSHHostKey() ([]byte, error) {
+	return nil, os.ErrInvalid
+}
+
+func (p *NEPlatformInterface) TailscaleHostname() string {
+	return ""
+}
+
+func (p *NEPlatformInterface) UsePlatformBridge() bool {
+	return false
+}
+
+func (p *NEPlatformInterface) CreateBridge(options adapter.BridgeOptions) (adapter.BridgeSession, error) {
+	_ = options
+	return nil, os.ErrInvalid
 }
 
 func (p *NEPlatformInterface) MyInterfaceAddress() []netip.Addr {
